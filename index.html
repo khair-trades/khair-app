@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#02040f">
+<title>Khair Trades</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;color:#f4f4f5;font-family:Nunito,system-ui,sans-serif;background:#02040f radial-gradient(circle at 90% 0,#1b4fd0,transparent 45%) fixed}
+main{max-width:460px;margin:auto;padding:18px 14px 110px}
+.card{background:#ffffff12;border:1px solid #ffffff29;border-radius:28px;padding:14px 16px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:10px;margin:4px 0}
+.dim{color:#a9b4d0;font-size:13px}.big{font-size:32px;font-weight:800}
+nav{position:fixed;bottom:12px;left:12px;right:12px;max-width:436px;margin:auto;display:flex;padding:6px;border-radius:36px;background:#141c38ee;border:1px solid #ffffff2e}
+button{flex:1;height:52px;border:0;border-radius:30px;background:none;color:#c3cbe0;font:700 13px Nunito,sans-serif}
+button.on{background:#3b9eff47;color:#8cc8ff}
+</style>
+</head>
+<body>
+<main><h1>Khair Trades <span class="dim">DEMO</span></h1><div id="view" class="card">Loading prices…</div></main>
+<nav></nav>
+<script>
+const COINS=["BTC","ETH","BNB","SOL"],START=1797897600,FEE=0.001;
+let data=[],tab="Home";
+const fmt=n=>n.toLocaleString("en",{minimumFractionDigits:2,maximumFractionDigits:2});
+const naira=n=>"₦"+Math.round(n).toLocaleString("en");
+const date=t=>new Date(t*1000).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+const change=(a,b)=>b*(1-FEE)/(a/(1-FEE))-1;
+const card=(x)=>`<div class="card">${x}</div>`;
+const row=(a,b)=>`<div class="row"><span class="dim">${a}</span><b>${b}</b></div>`;
+// Same rules as daily_check.py
+function analyse(d){
+  let held=false,entry=null,trades=[],signal="WAIT";
+  for(let i=50;i<d.length;i++){
+    const [t,c]=d[i],before=d.slice(i-50,i).map(x=>x[1]);
+    signal=held?"HOLD":"WAIT";
+    if(!held&&c>Math.max(...before)){held=true;signal="BUY";entry=t>=START?d[i]:null}
+    else if(held&&c<Math.min(...before.slice(-20))){held=false;signal="SELL";if(entry)trades.push([entry,d[i]]);entry=null}
+  }
+  if(entry)trades.push([entry,null]);
+  const closes=d.map(x=>x[1]),price=closes.at(-1),holding=signal=="BUY"||signal=="HOLD";
+  const level=holding?Math.min(...closes.slice(-20)):Math.max(...closes.slice(-50));
+  let money=25000;
+  for(const [b,s] of trades)money*=1+change(b[1],s?s[1]:price);
+  return {signal,trades,price,level,holding,money};
+}
+function spark(d){
+  const v=d.slice(-30).map(x=>x[1]),lo=Math.min(...v),hi=Math.max(...v);
+  const p=v.map((x,i)=>`${i*10},${58-(x-lo)/(hi-lo||1)*56}`).join(" ");
+  return `<svg width="100%" height="60" viewBox="0 0 290 60" preserveAspectRatio="none" aria-label="30 day price"><polyline points="${p}" fill="none" stroke="#3b9eff" stroke-width="2"/></svg>`;
+}
+function render(){
+  document.querySelector("nav").innerHTML=["Home","Trades","Summary","Settings"].map(n=>`<button class="${n==tab?"on":""}" onclick="tab='${n}';render();scrollTo(0,0)">${n}</button>`).join("");
+  if(!data.length)return;
+  const total=data.reduce((s,c)=>s+c.money,0);
+  const trades=data.flatMap(c=>c.trades.map(t=>({c,buy:t[0],sell:t[1]})));
+  const open=trades.filter(t=>!t.sell),closed=trades.filter(t=>t.sell);
+  const wins=closed.filter(t=>change(t.buy[1],t.sell[1])>0).length;
+  let h="";
+  if(tab=="Home"){
+    h=card(`<div class="dim">Demo wallet</div><div class="big">${naira(total)}</div><div class="dim">Daily close, ${date(data[0].days.at(-1)[0])}</div>`)
+    +data.map(c=>card(`<div class="row"><b>${c.name}</b><b>${c.signal}</b></div><div class="row"><span>$${fmt(c.price)}</span><span class="dim">${c.holding?"Sell below":"Buy above"} $${fmt(c.level)} (${((c.level/c.price-1)*100).toFixed(1)}%)</span></div>${spark(c.days)}`)).join("");
+  }else if(tab=="Trades"){
+    h=trades.length?trades.map(t=>card(row(t.c.name,t.sell?"Closed":"Open")+row("Bought",date(t.buy[0]))+(t.sell?row("Sold",date(t.sell[0])):"")+row("Result",(change(t.buy[1],t.sell?t.sell[1]:t.c.price)*100).toFixed(1)+"%"))).join(""):card("No demo trades yet. One appears after a BUY signal.");
+  }else if(tab=="Summary"){
+    h=card(`<div class="dim">Change since start</div><div class="big">${naira(total-100000)}</div>`)+card(row("Open trades",open.length)+row("Closed trades",closed.length)+row("Wins",wins)+row("Losses",closed.length-wins));
+  }else{
+    h=card(row("Buy","Close above 50-day high")+row("Sell","Close below 20-day low")+row("Coins",COINS.join(", ")))+card(row("Mode","Demo")+row("Real trading","Off")+row("Test started","22 Dec 2026"));
+  }
+  const v=document.getElementById("view");v.className="";v.innerHTML=h;
+}
+async function load(){
+  try{
+    data=await Promise.all(COINS.map(async name=>{
+      const r=await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${name}USDT&interval=1d&limit=1000`);
+      if(!r.ok)throw new Error(r.status);
+      const days=(await r.json()).slice(0,-1).map(k=>[k[0]/1000,+k[4]]);
+      return {name,days,...analyse(days)};
+    }));
+    render();
+  }catch(e){document.getElementById("view").textContent="Could not get prices. Check your connection and reload."}
+}
+render();load();
+</script>
+</body>
+</html>
