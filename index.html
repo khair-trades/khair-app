@@ -19,6 +19,8 @@ main{max-width:460px;margin:auto;padding:18px 14px 110px}
 nav{position:fixed;bottom:12px;left:12px;right:12px;max-width:436px;margin:auto;display:flex;padding:6px;border-radius:36px;background:#141c38ee;border:1px solid #ffffff2e}
 button{flex:1;height:52px;border:0;border-radius:30px;background:none;color:#c3cbe0;font:700 13px Nunito,sans-serif}
 button.on{background:#3b9eff47;color:#8cc8ff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.grid .card{margin:0;min-width:0;padding:12px}
+button{height:56px}
 </style>
 </head>
 <body>
@@ -49,13 +51,21 @@ function analyse(d){
   for(const [b,s] of trades)money*=1+change(b[1],s?s[1]:price);
   return {signal,trades,price,level,holding,money};
 }
-function spark(d){
+const COL={BTC:"#f7a928",ETH:"#8b7cf6",BNB:"#f3d24a",SOL:"#2dd4bf"};
+function spark(d,color){
   const v=d.slice(-30).map(x=>x[1]),lo=Math.min(...v),hi=Math.max(...v);
   const p=v.map((x,i)=>`${i*10},${58-(x-lo)/(hi-lo||1)*56}`).join(" ");
-  return `<svg width="100%" height="60" viewBox="0 0 290 60" preserveAspectRatio="none" aria-label="30 day price"><polyline points="${p}" fill="none" stroke="#3b9eff" stroke-width="2"/></svg>`;
+  return `<svg width="100%" height="60" viewBox="0 0 290 60" preserveAspectRatio="none" aria-label="30 day price"><polyline points="${p}" fill="none" stroke="${color}" stroke-width="2"/></svg>`;
 }
+function ring(total){
+  let off=0;
+  return `<svg width="110" height="110" viewBox="0 0 100 100" aria-label="Wallet split by coin">`+data.map(c=>{
+    const len=251.33*c.money/total,arc=`<circle cx="50" cy="50" r="40" fill="none" stroke="${COL[c.name]}" stroke-width="12" stroke-dasharray="${Math.max(len-2,0)} 251.33" stroke-dashoffset="${-off}" transform="rotate(-90 50 50)"/>`;
+    off+=len;return arc}).join("")+`</svg>`;
+}
+const ICON={Home:"M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",Trades:"M4 8h14l-4-4M20 16H6l4 4",Summary:"M5 20V11M12 20V4M19 20v-6",Settings:"M4 7h16M4 17h16M9 4v6M15 14v6"};
 function render(){
-  document.querySelector("nav").innerHTML=["Home","Trades","Summary","Settings"].map(n=>`<button class="${n==tab?"on":""}" onclick="tab='${n}';render();scrollTo(0,0)">${n}</button>`).join("");
+  document.querySelector("nav").innerHTML=["Home","Trades","Summary","Settings"].map(n=>`<button class="${n==tab?"on":""}" onclick="tab='${n}';render();scrollTo(0,0)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${ICON[n]}"/></svg><br>${n}</button>`).join("");
   if(!data.length)return;
   const total=data.reduce((s,c)=>s+c.money,0);
   const trades=data.flatMap(c=>c.trades.map(t=>({c,buy:t[0],sell:t[1]})));
@@ -64,7 +74,9 @@ function render(){
   let h="";
   if(tab=="Home"){
     h=card(`<div class="dim">Demo wallet</div><div class="big">${naira(total)}</div><div class="dim">Daily close, ${date(data[0].days.at(-1)[0])}</div>`)
-    +data.map(c=>card(`<div class="row"><b>${c.name}</b><b>${c.signal}</b></div><div class="row"><span>$${fmt(c.price)}</span><span class="dim">${c.holding?"Sell below":"Buy above"} $${fmt(c.level)} (${((c.level/c.price-1)*100).toFixed(1)}%)</span></div>${spark(c.days)}`)).join("");
+    +`<div class="grid">`+data.map(c=>card(`<div class="row"><b style="color:${COL[c.name]}">${c.name}</b><b>${c.signal}</b></div><b>$${fmt(c.price)}</b>${spark(c.days,COL[c.name])}<div class="dim">${c.holding?"Sell below":"Buy above"} $${fmt(c.level)} (${((c.level/c.price-1)*100).toFixed(1)}%)</div>`)).join("")+`</div>`
+    +`<h3>Balance detail</h3>`+card(`<div class="row" style="align-items:center">${ring(total)}<div style="flex:1">${data.map(c=>row(`<span style="color:${COL[c.name]}">${c.name}</span>`,naira(c.money))).join("")}</div></div><div class="dim">Demo amount set aside for each coin</div>`)
+    +`<h3>Bitcoin price, last 30 days</h3>`+card(`<div class="big">$${fmt(data[0].price)}</div>`+spark(data[0].days,"#3b9eff").replace('height="60"','height="120"')+`<div class="row dim"><span>${date(data[0].days.at(-30)[0])}</span><span>${date(data[0].days.at(-1)[0])}</span></div>`);
   }else if(tab=="Trades"){
     h=trades.length?trades.map(t=>card(row(t.c.name,t.sell?"Closed":"Open")+row("Bought",date(t.buy[0]))+(t.sell?row("Sold",date(t.sell[0])):"")+row("Result",(change(t.buy[1],t.sell?t.sell[1]:t.c.price)*100).toFixed(1)+"%"))).join(""):card("No demo trades yet. One appears after a BUY signal.");
   }else if(tab=="Summary"){
