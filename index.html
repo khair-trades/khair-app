@@ -58,6 +58,10 @@ function spark(d,color){
   const p=v.map((x,i)=>`${i*10},${58-(x-lo)/(hi-lo||1)*56}`).join(" ");
   return `<svg width="100%" height="60" viewBox="0 0 290 60" preserveAspectRatio="none" aria-label="30 day price"><polyline points="${p}" fill="none" stroke="${color}" stroke-width="2"/></svg>`;
 }
+function entry(c){
+  const t=c.trades.at(-1);
+  return t&&!t[1]?`<div class="dim">Entry $${fmt(t[0][1])}</div>`:"";
+}
 function ring(total){
   let off=0;
   return `<svg width="110" height="110" viewBox="0 0 100 100" aria-label="Wallet split by coin">`+data.map(c=>{
@@ -75,7 +79,7 @@ function render(){
   let h="";
   if(tab=="Home"){
     h=card(`<div class="dim">Demo wallet</div><div class="big">${naira(total)}</div><div class="dim">Daily close, ${date(data[0].days.at(-1)[0])}</div>`)
-    +`<div class="grid">`+data.map(c=>card(`<div class="row"><b style="color:${COL[c.name]}">${c.name}</b><b>${c.signal}</b></div><b>$${fmt(c.price)}</b>${spark(c.days,COL[c.name])}<div class="dim">${c.holding?"Sell below":"Buy above"} $${fmt(c.level)} (${((c.level/c.price-1)*100).toFixed(1)}%)</div>`)).join("")+`</div>`
+    +`<div class="grid">`+data.map(c=>card(`<div class="row"><b style="color:${COL[c.name]}">${c.name}</b><b>${c.signal}</b></div><b>$${fmt(c.price)}</b>${spark(c.days,COL[c.name])}${entry(c)}<div class="dim">${c.holding?"SL (daily close)":"Buy above"} $${fmt(c.level)} (${((c.level/c.price-1)*100).toFixed(1)}%)</div>`)).join("")+`</div>`
     +`<h3>Balance detail</h3>`+card(`<div class="row" style="align-items:center">${ring(total)}<div style="flex:1">${data.map(c=>row(`<span style="color:${COL[c.name]}">${c.name}</span>`,naira(c.money))).join("")}</div></div><div class="dim">Demo amount set aside for each coin</div>`)
     +`<h3>Bitcoin price, last 30 days</h3>`+card(`<div class="big">$${fmt(data[0].price)}</div>`+spark(data[0].days,"#3b9eff").replace('height="60"','height="120"')+`<div class="row dim"><span>${date(data[0].days.at(-30)[0])}</span><span>${date(data[0].days.at(-1)[0])}</span></div>`);
     h+=`<h3>Watchlist</h3><div class="dim">Not in your wallet or test</div>`+card(watch.length?watch.map(c=>row(c.name+" $"+c.price.toLocaleString("en",{maximumSignificantDigits:5}),c.signal+` <span class="dim">${c.holding?"sell":"buy"} ${((c.level/c.price-1)*100).toFixed(1)}%</span>`)).join(""):"Loading…");
@@ -84,7 +88,7 @@ function render(){
   }else if(tab=="Summary"){
     h=card(`<div class="dim">Change since start</div><div class="big">${naira(total-100000)}</div>`)+card(row("Open trades",open.length)+row("Closed trades",closed.length)+row("Wins",wins)+row("Losses",closed.length-wins));
   }else{
-    h=card(row("Buy","Close above 50-day high")+row("Sell","Close below 20-day low")+row("Coins",COINS.join(", ")))+card(row("Mode","Demo")+row("Real trading","Off")+row("Test started","22 Dec 2026"));
+    h=card(row("Buy","Close above 50-day high")+row("SL","Daily close below 20-day low")+row("Strategy","Khair Trend 50/20")+row("Coins",COINS.join(", ")))+card(row("Mode","Demo")+row("Real trading","Off")+row("Test started","22 Dec 2026"));
   }
   const v=document.getElementById("view");v.className="";v.innerHTML=h;
 }
