@@ -28,7 +28,8 @@ button{height:56px}
 <nav></nav>
 <script>
 const COINS=["BTC","ETH","BNB","SOL"],START=1797897600,FEE=0.001;
-let data=[],tab="Home";
+const WATCH=["XRP","ADA","DOGE","LINK","TRX"];
+let data=[],watch=[],tab="Home";
 const fmt=n=>n.toLocaleString("en",{minimumFractionDigits:2,maximumFractionDigits:2});
 const naira=n=>"₦"+Math.round(n).toLocaleString("en");
 const date=t=>new Date(t*1000).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
@@ -77,6 +78,7 @@ function render(){
     +`<div class="grid">`+data.map(c=>card(`<div class="row"><b style="color:${COL[c.name]}">${c.name}</b><b>${c.signal}</b></div><b>$${fmt(c.price)}</b>${spark(c.days,COL[c.name])}<div class="dim">${c.holding?"Sell below":"Buy above"} $${fmt(c.level)} (${((c.level/c.price-1)*100).toFixed(1)}%)</div>`)).join("")+`</div>`
     +`<h3>Balance detail</h3>`+card(`<div class="row" style="align-items:center">${ring(total)}<div style="flex:1">${data.map(c=>row(`<span style="color:${COL[c.name]}">${c.name}</span>`,naira(c.money))).join("")}</div></div><div class="dim">Demo amount set aside for each coin</div>`)
     +`<h3>Bitcoin price, last 30 days</h3>`+card(`<div class="big">$${fmt(data[0].price)}</div>`+spark(data[0].days,"#3b9eff").replace('height="60"','height="120"')+`<div class="row dim"><span>${date(data[0].days.at(-30)[0])}</span><span>${date(data[0].days.at(-1)[0])}</span></div>`);
+    h+=`<h3>Watchlist</h3><div class="dim">Not in your wallet or test</div>`+card(watch.length?watch.map(c=>row(c.name+" $"+c.price.toLocaleString("en",{maximumSignificantDigits:5}),c.signal+` <span class="dim">${c.holding?"sell":"buy"} ${((c.level/c.price-1)*100).toFixed(1)}%</span>`)).join(""):"Loading…");
   }else if(tab=="Trades"){
     h=trades.length?trades.map(t=>card(row(t.c.name,t.sell?"Closed":"Open")+row("Bought",date(t.buy[0]))+(t.sell?row("Sold",date(t.sell[0])):"")+row("Result",(change(t.buy[1],t.sell?t.sell[1]:t.c.price)*100).toFixed(1)+"%"))).join(""):card("No demo trades yet. One appears after a BUY signal.");
   }else if(tab=="Summary"){
@@ -86,16 +88,18 @@ function render(){
   }
   const v=document.getElementById("view");v.className="";v.innerHTML=h;
 }
+async function coin(name){
+  const r=await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${name}USDT&interval=1d&limit=1000`);
+  if(!r.ok)throw new Error(r.status);
+  const days=(await r.json()).slice(0,-1).map(k=>[k[0]/1000,+k[4]]);
+  return {name,days,...analyse(days)};
+}
 async function load(){
   try{
-    data=await Promise.all(COINS.map(async name=>{
-      const r=await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${name}USDT&interval=1d&limit=1000`);
-      if(!r.ok)throw new Error(r.status);
-      const days=(await r.json()).slice(0,-1).map(k=>[k[0]/1000,+k[4]]);
-      return {name,days,...analyse(days)};
-    }));
+    data=await Promise.all(COINS.map(coin));
     render();
-  }catch(e){document.getElementById("view").textContent="Could not get prices. Check your connection and reload."}
+  }catch(e){document.getElementById("view").textContent="Could not get prices. Check your connection and reload.";return}
+  try{watch=await Promise.all(WATCH.map(coin));render()}catch(e){}
 }
 render();load();
 </script>
